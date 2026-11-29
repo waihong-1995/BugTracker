@@ -6,6 +6,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -36,7 +37,7 @@ class MainActivity : AppCompatActivity() {
                 val issueId = data.getIntExtra("issueId", -1)
 
                 val issue = Issue(
-                    id = issueId,
+                    id = if (issueId == -1) 0 else issueId,
                     title = data.getStringExtra("title") ?: "",
                     description = data.getStringExtra("description") ?: "",
                     priority = data.getStringExtra("priority") ?: "Medium",
@@ -48,10 +49,8 @@ class MainActivity : AppCompatActivity() {
                 )
 
                 if (issueId == -1) {
-                    // Create a new issue
                     issueViewModel.insertIssue(issue)
                 } else {
-                    // Update an existing issue
                     issueViewModel.updateIssue(issue)
                 }
             }
@@ -117,7 +116,6 @@ class MainActivity : AppCompatActivity() {
         )
 
         addIssueButton.setOnClickListener {
-
             val intent = Intent(
                 this,
                 CreateIssueActivity::class.java
@@ -125,16 +123,55 @@ class MainActivity : AppCompatActivity() {
 
             createIssueLauncher.launch(intent)
         }
+
+        // Test Supabase connection
+        testSupabaseConnection()
+    }
+
+    private fun testSupabaseConnection() {
+
+        lifecycleScope.launch {
+
+            try {
+                val response = SupabaseClient.api.getIssues(
+                    apiKey = SupabaseConfig.API_KEY
+                )
+
+                if (response.isSuccessful) {
+
+                    val issues = response.body() ?: emptyList()
+
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Supabase connected! Found ${issues.size} remote issues.",
+                        Toast.LENGTH_LONG
+                    ).show()
+
+                } else {
+
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Supabase error: HTTP ${response.code()}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+
+            } catch (exception: Exception) {
+
+                Toast.makeText(
+                    this@MainActivity,
+                    "Connection failed: ${exception.message}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
     }
 
     private fun observeIssues() {
 
         lifecycleScope.launch {
-
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-
                 issueViewModel.allIssues.collect { issues ->
-
                     updateDashboard(issues)
                 }
             }
@@ -187,9 +224,7 @@ class MainActivity : AppCompatActivity() {
         for (issue in issues) {
 
             val card = LinearLayout(this).apply {
-
                 orientation = LinearLayout.VERTICAL
-
                 setPadding(16, 16, 16, 16)
 
                 setBackgroundResource(R.drawable.bg_card)
@@ -200,7 +235,6 @@ class MainActivity : AppCompatActivity() {
                 )
 
                 params.bottomMargin = 12
-
                 layoutParams = params
 
                 isClickable = true
@@ -212,9 +246,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             val title = TextView(this).apply {
-
                 text = issue.title
-
                 textSize = 16f
 
                 setTextColor(0xFFF0F6FC.toInt())
@@ -226,9 +258,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             val details = TextView(this).apply {
-
                 text = "${issue.priority} priority  •  ${issue.status}"
-
                 textSize = 12f
 
                 setTextColor(0xFF8B949E.toInt())
@@ -239,7 +269,6 @@ class MainActivity : AppCompatActivity() {
                 )
 
                 params.topMargin = 8
-
                 layoutParams = params
             }
 
@@ -275,7 +304,6 @@ class MainActivity : AppCompatActivity() {
             this,
             CreateIssueActivity::class.java
         ).apply {
-
             putExtra("issueId", issue.id)
             putExtra("title", issue.title)
             putExtra("description", issue.description)
@@ -295,7 +323,6 @@ class MainActivity : AppCompatActivity() {
                 "Are you sure you want to delete \"${issue.title}\"?"
             )
             .setPositiveButton("Delete") { _, _ ->
-
                 issueViewModel.deleteIssue(issue)
             }
             .setNegativeButton("Cancel", null)
