@@ -1,10 +1,15 @@
 package com.example.bugtracker
 
+import android.content.Intent
 import android.os.Bundle
+import android.view.Gravity
+import android.view.View
 import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -12,10 +17,46 @@ import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : AppCompatActivity() {
 
+    // Temporary in-memory issue storage
+    private val issues = mutableListOf<Issue>()
+
+    private val createIssueLauncher =
+        registerForActivityResult(
+            ActivityResultContracts.StartActivityForResult()
+        ) { result ->
+
+            if (result.resultCode == RESULT_OK) {
+
+                val data = result.data ?: return@registerForActivityResult
+
+                val issue = Issue(
+                    id = (issues.size + 1),
+                    title = data.getStringExtra("title") ?: "",
+                    description =
+                        data.getStringExtra("description") ?: "",
+                    priority =
+                        data.getStringExtra("priority") ?: "Medium",
+                    status =
+                        data.getStringExtra("status") ?: "Open",
+                    creationDate =
+                        data.getLongExtra("creationDate", 0L)
+                )
+
+                issues.add(issue)
+
+                updateDashboard()
+
+                Toast.makeText(
+                    this,
+                    "Issue created successfully!",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Enable dark system bar appearance
         enableEdgeToEdge()
 
         WindowCompat.getInsetsController(
@@ -26,10 +67,8 @@ class MainActivity : AppCompatActivity() {
             isAppearanceLightNavigationBars = false
         }
 
-        // Load dashboard layout
         setContentView(R.layout.activity_main)
 
-        // Handle system bar spacing
         ViewCompat.setOnApplyWindowInsetsListener(
             findViewById(R.id.main)
         ) { view, insets ->
@@ -48,29 +87,97 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
-        // Find dashboard buttons
         val addIssueButton =
             findViewById<Button>(R.id.btnAddIssue)
 
-        val viewAllText =
-            findViewById<TextView>(R.id.txtViewAll)
-
-        // Handle Create Issue button
         addIssueButton.setOnClickListener {
-            Toast.makeText(
-                this,
-                "Create Issue clicked!",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
 
-        // Handle View All
-        viewAllText.setOnClickListener {
-            Toast.makeText(
+            val intent = Intent(
                 this,
-                "Issue list clicked!",
-                Toast.LENGTH_SHORT
-            ).show()
+                CreateIssueActivity::class.java
+            )
+
+            createIssueLauncher.launch(intent)
+        }
+    }
+
+    private fun updateDashboard() {
+
+        val totalIssues =
+            findViewById<TextView>(R.id.txtTotalIssues)
+
+        val openIssues =
+            findViewById<TextView>(R.id.txtOpenIssues)
+
+        val resolvedIssues =
+            findViewById<TextView>(R.id.txtResolvedIssues)
+
+        val emptyState =
+            findViewById<LinearLayout>(R.id.emptyState)
+
+        val issueList =
+            findViewById<LinearLayout>(R.id.issueList)
+
+        // Update issue statistics
+        totalIssues.text = issues.size.toString()
+
+        openIssues.text =
+            issues.count { it.status == "Open" }.toString()
+
+        resolvedIssues.text =
+            issues.count { it.status == "Resolved" }.toString()
+
+        // Toggle empty state and issue list
+        emptyState.visibility =
+            if (issues.isEmpty()) View.VISIBLE else View.GONE
+
+        issueList.visibility =
+            if (issues.isEmpty()) View.GONE else View.VISIBLE
+
+        // Rebuild the displayed issue cards
+        issueList.removeAllViews()
+
+        for (issue in issues) {
+
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(16, 16, 16, 16)
+                setBackgroundResource(R.drawable.bg_card)
+
+                val params = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+
+                params.bottomMargin = 12
+                layoutParams = params
+            }
+
+            val title = TextView(this).apply {
+                text = issue.title
+                textSize = 16f
+                setTextColor(0xFFF0F6FC.toInt())
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            }
+
+            val details = TextView(this).apply {
+                text = "${issue.priority} priority  •  ${issue.status}"
+                textSize = 12f
+                setTextColor(0xFF8B949E.toInt())
+
+                val params = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+
+                params.topMargin = 8
+                layoutParams = params
+            }
+
+            card.addView(title)
+            card.addView(details)
+
+            issueList.addView(card)
         }
     }
 }
