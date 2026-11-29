@@ -12,14 +12,18 @@ class IssueViewModel(
     private val repository: IssueRepository
 ) : AndroidViewModel(application) {
 
-    // Observe locally stored issues
     val allIssues = repository.allIssues.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList()
     )
 
-    // Create a new issue and schedule synchronisation
+    val allLogs = repository.allLogs.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
     fun insertIssue(issue: Issue) {
         viewModelScope.launch {
             repository.insertIssue(issue)
@@ -27,7 +31,6 @@ class IssueViewModel(
         }
     }
 
-    // Update an existing issue and schedule synchronisation
     fun updateIssue(issue: Issue) {
         viewModelScope.launch {
             repository.updateIssue(issue)
@@ -35,7 +38,6 @@ class IssueViewModel(
         }
     }
 
-    // Delete an issue and schedule synchronisation
     fun deleteIssue(issue: Issue) {
         viewModelScope.launch {
             repository.deleteIssue(issue)
@@ -43,30 +45,19 @@ class IssueViewModel(
         }
     }
 
-    // Retrieve issues waiting for synchronisation
-    fun getPendingIssues(
-        onResult: (List<Issue>) -> Unit
-    ) {
+    fun getPendingIssues(onResult: (List<Issue>) -> Unit) {
         viewModelScope.launch {
             val issues = repository.getPendingIssues()
             onResult(issues)
         }
     }
 
-    // Mark an issue as successfully synchronised
-    fun markIssueSynced(
-        localId: Int,
-        remoteId: Long
-    ) {
+    fun markIssueSynced(localId: Int, remoteId: Long) {
         viewModelScope.launch {
-            repository.markIssueSynced(
-                localId = localId,
-                remoteId = remoteId
-            )
+            repository.markIssueSynced(localId, remoteId)
         }
     }
 
-    // Permanently delete an issue after remote deletion succeeds
     fun permanentlyDeleteIssue(localId: Int) {
         viewModelScope.launch {
             repository.permanentlyDeleteIssue(localId)

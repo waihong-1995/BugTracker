@@ -8,13 +8,18 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [Issue::class],
-    version = 2,
+    entities = [
+        Issue::class,
+        ActivityLog::class
+    ],
+    version = 3,
     exportSchema = false
 )
 abstract class IssueDatabase : RoomDatabase() {
 
     abstract fun issueDao(): IssueDao
+
+    abstract fun activityLogDao(): ActivityLogDao
 
     companion object {
 
@@ -50,6 +55,24 @@ abstract class IssueDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+
+            override fun migrate(db: SupportSQLiteDatabase) {
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS activity_logs (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        eventType TEXT NOT NULL,
+                        message TEXT NOT NULL,
+                        issueId INTEGER,
+                        timestamp INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getDatabase(context: Context): IssueDatabase {
 
             return INSTANCE ?: synchronized(this) {
@@ -59,7 +82,10 @@ abstract class IssueDatabase : RoomDatabase() {
                     IssueDatabase::class.java,
                     "bug_tracker_database"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3
+                    )
                     .build()
 
                 INSTANCE = instance

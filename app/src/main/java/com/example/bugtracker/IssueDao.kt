@@ -11,11 +11,9 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface IssueDao {
 
-    // Insert a new issue into the local database
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertIssue(issue: Issue)
+    suspend fun insertIssue(issue: Issue): Long
 
-    // Retrieve visible issues, excluding deleted records
     @Query("""
         SELECT * FROM issues
         WHERE isDeleted = 0
@@ -23,15 +21,12 @@ interface IssueDao {
     """)
     fun getAllIssues(): Flow<List<Issue>>
 
-    // Update an existing issue
     @Update
     suspend fun updateIssue(issue: Issue)
 
-    // Physically delete an issue from the local database
     @Delete
     suspend fun deleteIssue(issue: Issue)
 
-    // Retrieve all issues that still need synchronisation
     @Query("""
         SELECT * FROM issues
         WHERE syncStatus != 'SYNCED'
@@ -39,7 +34,6 @@ interface IssueDao {
     """)
     suspend fun getPendingIssues(): List<Issue>
 
-    // Mark an issue as waiting for remote deletion
     @Query("""
         UPDATE issues
         SET isDeleted = 1,
@@ -48,14 +42,12 @@ interface IssueDao {
     """)
     suspend fun markIssueForDeletion(issueId: Int)
 
-    // Physically remove a local issue after remote deletion succeeds
     @Query("""
         DELETE FROM issues
         WHERE id = :issueId
     """)
     suspend fun permanentlyDeleteIssue(issueId: Int)
 
-    // Record the remote ID after successful upload
     @Query("""
         UPDATE issues
         SET remoteId = :remoteId,
@@ -67,7 +59,6 @@ interface IssueDao {
         remoteId: Long
     )
 
-    // Mark an existing issue as waiting for an update
     @Query("""
         UPDATE issues
         SET syncStatus = 'PENDING_UPDATE'

@@ -76,7 +76,6 @@ class MainActivity : AppCompatActivity() {
 
         setContentView(R.layout.activity_main)
 
-        // Handle system bar insets
         ViewCompat.setOnApplyWindowInsetsListener(
             findViewById(R.id.main)
         ) { view, insets ->
@@ -95,13 +94,14 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
-        // Initialize database and Repository
+        // Initialize database and repository
         val database = IssueDatabase.getDatabase(
             applicationContext
         )
 
         val repository = IssueRepository(
-            database.issueDao()
+            issueDao = database.issueDao(),
+            activityLogDao = database.activityLogDao()
         )
 
         // Initialize ViewModel
@@ -115,7 +115,6 @@ class MainActivity : AppCompatActivity() {
             factory
         )[IssueViewModel::class.java]
 
-        // Observe database changes
         observeIssues()
 
         // Open issue creation screen
@@ -124,12 +123,30 @@ class MainActivity : AppCompatActivity() {
         )
 
         addIssueButton.setOnClickListener {
+
             val intent = Intent(
                 this,
                 CreateIssueActivity::class.java
             )
 
             createIssueLauncher.launch(intent)
+        }
+
+        // Open Activity Log
+        val activityLogButton = findViewById<TextView>(
+            R.id.txtViewAll
+        )
+
+        activityLogButton.text = "Activity log"
+
+        activityLogButton.setOnClickListener {
+
+            val intent = Intent(
+                this,
+                ActivityLogActivity::class.java
+            )
+
+            startActivity(intent)
         }
 
         // Test Supabase connection
@@ -141,6 +158,7 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
 
             try {
+
                 val response = SupabaseClient.api.getIssues(
                     apiKey = SupabaseConfig.API_KEY
                 )
@@ -178,7 +196,9 @@ class MainActivity : AppCompatActivity() {
     private fun observeIssues() {
 
         lifecycleScope.launch {
+
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+
                 issueViewModel.allIssues.collect { issues ->
                     updateDashboard(issues)
                 }
@@ -208,7 +228,6 @@ class MainActivity : AppCompatActivity() {
             R.id.issueList
         )
 
-        // Update dashboard statistics
         totalIssues.text = issues.size.toString()
 
         openIssues.text = issues.count {
@@ -219,19 +238,18 @@ class MainActivity : AppCompatActivity() {
             it.status == "Resolved"
         }.toString()
 
-        // Toggle empty state and issue list
         emptyState.visibility =
             if (issues.isEmpty()) View.VISIBLE else View.GONE
 
         issueList.visibility =
             if (issues.isEmpty()) View.GONE else View.VISIBLE
 
-        // Rebuild issue cards
         issueList.removeAllViews()
 
         for (issue in issues) {
 
             val card = LinearLayout(this).apply {
+
                 orientation = LinearLayout.VERTICAL
                 setPadding(16, 16, 16, 16)
 
@@ -254,6 +272,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             val title = TextView(this).apply {
+
                 text = issue.title
                 textSize = 16f
 
@@ -266,6 +285,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             val details = TextView(this).apply {
+
                 text = "${issue.priority} priority  •  ${issue.status}"
                 textSize = 12f
 
@@ -312,6 +332,7 @@ class MainActivity : AppCompatActivity() {
             this,
             CreateIssueActivity::class.java
         ).apply {
+
             putExtra("issueId", issue.id)
             putExtra("title", issue.title)
             putExtra("description", issue.description)
@@ -319,7 +340,6 @@ class MainActivity : AppCompatActivity() {
             putExtra("status", issue.status)
             putExtra("creationDate", issue.creationDate)
 
-            // Pass synchronisation metadata to the edit screen
             issue.remoteId?.let {
                 putExtra("remoteId", it)
             }

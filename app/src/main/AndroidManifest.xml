@@ -2,7 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Allow the application to access the internet -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
@@ -15,13 +14,15 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.BugTracker">
 
-        <!-- Issue Creation Screen -->
+        <activity
+            android:name=".ActivityLogActivity"
+            android:exported="false" />
+
         <activity
             android:name=".CreateIssueActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- Main Dashboard Screen -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -29,7 +30,6 @@
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
