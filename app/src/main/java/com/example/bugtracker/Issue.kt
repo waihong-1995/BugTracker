@@ -1,5 +1,6 @@
 package com.example.bugtracker
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -17,5 +18,13 @@ data class Issue(
 
     val status: String,
 
-    val creationDate: Long
+    val creationDate: Long,
+
+    val remoteId: Long? = null,
+
+    @ColumnInfo(defaultValue = "'PENDING_CREATE'")
+    val syncStatus: String = "PENDING_CREATE",
+
+    @ColumnInfo(defaultValue = "0")
+    val isDeleted: Boolean = false
 )

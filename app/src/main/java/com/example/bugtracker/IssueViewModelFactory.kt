@@ -1,9 +1,11 @@
 package com.example.bugtracker
 
+import android.app.Application
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 
 class IssueViewModelFactory(
+    private val application: Application,
     private val repository: IssueRepository
 ) : ViewModelProvider.Factory {
 
@@ -14,7 +16,10 @@ class IssueViewModelFactory(
         if (modelClass.isAssignableFrom(IssueViewModel::class.java)) {
 
             @Suppress("UNCHECKED_CAST")
-            return IssueViewModel(repository) as T
+            return IssueViewModel(
+                application,
+                repository
+            ) as T
         }
 
         throw IllegalArgumentException(

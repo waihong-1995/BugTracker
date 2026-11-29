@@ -16,7 +16,8 @@ class CreateIssueActivity : AppCompatActivity() {
         setContentView(R.layout.activity_create_issue)
 
         val titleInput = findViewById<EditText>(R.id.edtTitle)
-        val descriptionInput = findViewById<EditText>(R.id.edtDescription)
+        val descriptionInput =
+            findViewById<EditText>(R.id.edtDescription)
 
         val prioritySpinner = findViewById<Spinner>(
             R.id.spinnerPriority
@@ -57,8 +58,13 @@ class CreateIssueActivity : AppCompatActivity() {
 
         statusSpinner.adapter = statusAdapter
 
-        // Check whether this is a new or existing issue
+        // Retrieve issue information
         val issueId = intent.getIntExtra("issueId", -1)
+        val remoteId = intent.getLongExtra("remoteId", -1L)
+        val syncStatus = intent.getStringExtra("syncStatus")
+            ?: "PENDING_CREATE"
+        val isDeleted = intent.getBooleanExtra("isDeleted", false)
+
         val isEditMode = issueId != -1
 
         if (isEditMode) {
@@ -107,7 +113,8 @@ class CreateIssueActivity : AppCompatActivity() {
         submitButton.setOnClickListener {
 
             val title = titleInput.text.toString().trim()
-            val description = descriptionInput.text.toString().trim()
+            val description =
+                descriptionInput.text.toString().trim()
 
             if (title.isEmpty()) {
                 titleInput.error = "Please enter an issue title"
@@ -135,11 +142,21 @@ class CreateIssueActivity : AppCompatActivity() {
 
                 putExtra(
                     "creationDate",
-                    intent.getLongExtra(
+                    getLongExtra(
                         "creationDate",
                         System.currentTimeMillis()
                     )
                 )
+
+                // Preserve synchronisation metadata
+                if (remoteId >= 0L) {
+                    putExtra("remoteId", remoteId)
+                } else {
+                    removeExtra("remoteId")
+                }
+
+                putExtra("syncStatus", syncStatus)
+                putExtra("isDeleted", isDeleted)
             }
 
             setResult(Activity.RESULT_OK, result)

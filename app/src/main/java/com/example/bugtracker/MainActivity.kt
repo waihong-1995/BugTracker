@@ -35,6 +35,7 @@ class MainActivity : AppCompatActivity() {
                     ?: return@registerForActivityResult
 
                 val issueId = data.getIntExtra("issueId", -1)
+                val remoteId = data.getLongExtra("remoteId", -1L)
 
                 val issue = Issue(
                     id = if (issueId == -1) 0 else issueId,
@@ -45,7 +46,11 @@ class MainActivity : AppCompatActivity() {
                     creationDate = data.getLongExtra(
                         "creationDate",
                         System.currentTimeMillis()
-                    )
+                    ),
+                    remoteId = if (remoteId >= 0L) remoteId else null,
+                    syncStatus = data.getStringExtra("syncStatus")
+                        ?: "PENDING_CREATE",
+                    isDeleted = data.getBooleanExtra("isDeleted", false)
                 )
 
                 if (issueId == -1) {
@@ -100,7 +105,10 @@ class MainActivity : AppCompatActivity() {
         )
 
         // Initialize ViewModel
-        val factory = IssueViewModelFactory(repository)
+        val factory = IssueViewModelFactory(
+            application,
+            repository
+        )
 
         issueViewModel = ViewModelProvider(
             this,
@@ -310,6 +318,14 @@ class MainActivity : AppCompatActivity() {
             putExtra("priority", issue.priority)
             putExtra("status", issue.status)
             putExtra("creationDate", issue.creationDate)
+
+            // Pass synchronisation metadata to the edit screen
+            issue.remoteId?.let {
+                putExtra("remoteId", it)
+            }
+
+            putExtra("syncStatus", issue.syncStatus)
+            putExtra("isDeleted", issue.isDeleted)
         }
 
         createIssueLauncher.launch(intent)
