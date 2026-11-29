@@ -7,7 +7,6 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.Spinner
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 
 class CreateIssueActivity : AppCompatActivity() {
@@ -16,49 +15,95 @@ class CreateIssueActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_create_issue)
 
-        // Form controls
         val titleInput = findViewById<EditText>(R.id.edtTitle)
         val descriptionInput = findViewById<EditText>(R.id.edtDescription)
-        val prioritySpinner = findViewById<Spinner>(R.id.spinnerPriority)
-        val statusSpinner = findViewById<Spinner>(R.id.spinnerStatus)
+
+        val prioritySpinner = findViewById<Spinner>(
+            R.id.spinnerPriority
+        )
+
+        val statusSpinner = findViewById<Spinner>(
+            R.id.spinnerStatus
+        )
 
         val backButton = findViewById<TextView>(R.id.btnBack)
+        val heading = findViewById<TextView>(R.id.txtFormHeading)
         val submitButton = findViewById<Button>(R.id.btnSubmitIssue)
         val cancelButton = findViewById<Button>(R.id.btnCancel)
 
-        // Priority dropdown
+        // Configure priority dropdown
         val priorityAdapter = ArrayAdapter.createFromResource(
             this,
             R.array.priority_options,
             R.layout.spinner_item
         ).apply {
-            setDropDownViewResource(R.layout.spinner_dropdown_item)
+            setDropDownViewResource(
+                R.layout.spinner_dropdown_item
+            )
         }
 
         prioritySpinner.adapter = priorityAdapter
 
-        // Status dropdown
+        // Configure status dropdown
         val statusAdapter = ArrayAdapter.createFromResource(
             this,
             R.array.status_options,
             R.layout.spinner_item
         ).apply {
-            setDropDownViewResource(R.layout.spinner_dropdown_item)
+            setDropDownViewResource(
+                R.layout.spinner_dropdown_item
+            )
         }
 
         statusSpinner.adapter = statusAdapter
 
-        // Back button
+        // Check whether this is a new or existing issue
+        val issueId = intent.getIntExtra("issueId", -1)
+        val isEditMode = issueId != -1
+
+        if (isEditMode) {
+
+            heading.text = "Edit Issue"
+            submitButton.text = "Save Changes"
+
+            titleInput.setText(
+                intent.getStringExtra("title") ?: ""
+            )
+
+            descriptionInput.setText(
+                intent.getStringExtra("description") ?: ""
+            )
+
+            val priority = intent.getStringExtra("priority")
+            val status = intent.getStringExtra("status")
+
+            val priorityPosition = priorityAdapter.getPosition(
+                priority ?: "Medium"
+            )
+
+            val statusPosition = statusAdapter.getPosition(
+                status ?: "Open"
+            )
+
+            prioritySpinner.setSelection(priorityPosition)
+            statusSpinner.setSelection(statusPosition)
+
+        } else {
+
+            heading.text = "New Issue"
+            submitButton.text = "Create Issue"
+        }
+
+        // Back and cancel navigation
         backButton.setOnClickListener {
             finish()
         }
 
-        // Cancel button
         cancelButton.setOnClickListener {
             finish()
         }
 
-        // Submit button
+        // Submit or save changes
         submitButton.setOnClickListener {
 
             val title = titleInput.text.toString().trim()
@@ -71,31 +116,33 @@ class CreateIssueActivity : AppCompatActivity() {
             }
 
             if (description.isEmpty()) {
-                descriptionInput.error = "Please enter an issue description"
+                descriptionInput.error =
+                    "Please enter an issue description"
                 descriptionInput.requestFocus()
                 return@setOnClickListener
             }
 
             val priority = prioritySpinner.selectedItem.toString()
             val status = statusSpinner.selectedItem.toString()
-            val creationDate = System.currentTimeMillis()
 
             val result = intent.apply {
+
+                putExtra("issueId", issueId)
                 putExtra("title", title)
                 putExtra("description", description)
                 putExtra("priority", priority)
                 putExtra("status", status)
-                putExtra("creationDate", creationDate)
+
+                putExtra(
+                    "creationDate",
+                    intent.getLongExtra(
+                        "creationDate",
+                        System.currentTimeMillis()
+                    )
+                )
             }
 
             setResult(Activity.RESULT_OK, result)
-
-            Toast.makeText(
-                this,
-                "Issue created successfully!",
-                Toast.LENGTH_SHORT
-            ).show()
-
             finish()
         }
     }

@@ -8,14 +8,15 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
@@ -32,7 +33,10 @@ class MainActivity : AppCompatActivity() {
                 val data = result.data
                     ?: return@registerForActivityResult
 
+                val issueId = data.getIntExtra("issueId", -1)
+
                 val issue = Issue(
+                    id = issueId,
                     title = data.getStringExtra("title") ?: "",
                     description = data.getStringExtra("description") ?: "",
                     priority = data.getStringExtra("priority") ?: "Medium",
@@ -43,8 +47,13 @@ class MainActivity : AppCompatActivity() {
                     )
                 )
 
-                // Save the issue to the Room database
-                issueViewModel.insertIssue(issue)
+                if (issueId == -1) {
+                    // Create a new issue
+                    issueViewModel.insertIssue(issue)
+                } else {
+                    // Update an existing issue
+                    issueViewModel.updateIssue(issue)
+                }
             }
         }
 
@@ -82,7 +91,7 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
-        // Initialize Room database and Repository
+        // Initialize database and Repository
         val database = IssueDatabase.getDatabase(
             applicationContext
         )
@@ -102,7 +111,7 @@ class MainActivity : AppCompatActivity() {
         // Observe database changes
         observeIssues()
 
-        // Open the issue creation screen
+        // Open issue creation screen
         val addIssueButton = findViewById<Button>(
             R.id.btnAddIssue
         )
@@ -165,14 +174,14 @@ class MainActivity : AppCompatActivity() {
             it.status == "Resolved"
         }.toString()
 
-        // Show empty state when no issues exist
+        // Toggle empty state and issue list
         emptyState.visibility =
             if (issues.isEmpty()) View.VISIBLE else View.GONE
 
         issueList.visibility =
             if (issues.isEmpty()) View.GONE else View.VISIBLE
 
-        // Rebuild the issue cards
+        // Rebuild issue cards
         issueList.removeAllViews()
 
         for (issue in issues) {
@@ -193,6 +202,13 @@ class MainActivity : AppCompatActivity() {
                 params.bottomMargin = 12
 
                 layoutParams = params
+
+                isClickable = true
+                isFocusable = true
+
+                setOnClickListener {
+                    showIssueDetails(issue)
+                }
             }
 
             val title = TextView(this).apply {
@@ -228,10 +244,61 @@ class MainActivity : AppCompatActivity() {
             }
 
             card.addView(title)
-
             card.addView(details)
 
             issueList.addView(card)
         }
+    }
+
+    private fun showIssueDetails(issue: Issue) {
+
+        AlertDialog.Builder(this)
+            .setTitle(issue.title)
+            .setMessage(
+                "Description:\n${issue.description}\n\n" +
+                        "Priority: ${issue.priority}\n" +
+                        "Status: ${issue.status}"
+            )
+            .setPositiveButton("Edit") { _, _ ->
+                openEditIssue(issue)
+            }
+            .setNeutralButton("Delete") { _, _ ->
+                confirmDeleteIssue(issue)
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun openEditIssue(issue: Issue) {
+
+        val intent = Intent(
+            this,
+            CreateIssueActivity::class.java
+        ).apply {
+
+            putExtra("issueId", issue.id)
+            putExtra("title", issue.title)
+            putExtra("description", issue.description)
+            putExtra("priority", issue.priority)
+            putExtra("status", issue.status)
+            putExtra("creationDate", issue.creationDate)
+        }
+
+        createIssueLauncher.launch(intent)
+    }
+
+    private fun confirmDeleteIssue(issue: Issue) {
+
+        AlertDialog.Builder(this)
+            .setTitle("Delete Issue")
+            .setMessage(
+                "Are you sure you want to delete \"${issue.title}\"?"
+            )
+            .setPositiveButton("Delete") { _, _ ->
+
+                issueViewModel.deleteIssue(issue)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 }
