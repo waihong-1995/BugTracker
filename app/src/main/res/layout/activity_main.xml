@@ -44,15 +44,41 @@
 
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/txtSyncStatus"
+            <!-- Sync Controls -->
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="● Online"
-                android:textColor="#3FB950"
-                android:textSize="12sp"
-                android:padding="10dp"
-                android:background="@drawable/bg_card"/>
+                android:orientation="vertical"
+                android:gravity="end">
+
+                <TextView
+                    android:id="@+id/txtSyncStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="● Online"
+                    android:textColor="#3FB950"
+                    android:textSize="11sp"
+                    android:padding="8dp"
+                    android:background="@drawable/bg_card"/>
+
+                <Button
+                    android:id="@+id/btnRefresh"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:minHeight="40dp"
+                    android:minWidth="0dp"
+                    android:text="↻ Refresh"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:background="@drawable/bg_primary_button"
+                    android:backgroundTint="@null"
+                    android:stateListAnimator="@null"
+                    android:layout_marginTop="8dp"/>
+
+            </LinearLayout>
 
         </LinearLayout>
 
@@ -189,7 +215,7 @@
                 android:id="@+id/txtViewAll"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="View all"
+                android:text="Activity log"
                 android:textColor="#58A6FF"
                 android:textSize="13sp"/>
 

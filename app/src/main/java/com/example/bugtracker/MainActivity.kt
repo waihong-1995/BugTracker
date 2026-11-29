@@ -18,11 +18,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var issueViewModel: IssueViewModel
+    private lateinit var refreshButton: Button
+    private lateinit var syncStatusText: TextView
 
     private val createIssueLauncher =
         registerForActivityResult(
@@ -115,6 +119,16 @@ class MainActivity : AppCompatActivity() {
             factory
         )[IssueViewModel::class.java]
 
+        // Initialize sync controls
+        refreshButton = findViewById(R.id.btnRefresh)
+        syncStatusText = findViewById(R.id.txtSyncStatus)
+
+        refreshButton.setOnClickListener {
+            refreshIssues()
+        }
+
+        observeSyncWork()
+
         observeIssues()
 
         // Open issue creation screen
@@ -137,8 +151,6 @@ class MainActivity : AppCompatActivity() {
             R.id.txtViewAll
         )
 
-        activityLogButton.text = "Activity log"
-
         activityLogButton.setOnClickListener {
 
             val intent = Intent(
@@ -148,49 +160,97 @@ class MainActivity : AppCompatActivity() {
 
             startActivity(intent)
         }
-
-        // Test Supabase connection
-        testSupabaseConnection()
     }
 
-    private fun testSupabaseConnection() {
+    private fun refreshIssues() {
 
-        lifecycleScope.launch {
+        refreshButton.isEnabled = false
+        refreshButton.text = "Syncing..."
 
-            try {
+        syncStatusText.text = "● Syncing"
+        syncStatusText.setTextColor(0xFFD29922.toInt())
 
-                val response = SupabaseClient.api.getIssues(
-                    apiKey = SupabaseConfig.API_KEY
-                )
+        IssueSyncScheduler.schedule(applicationContext)
 
-                if (response.isSuccessful) {
+        Toast.makeText(
+            this,
+            "Synchronisation requested.",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
 
-                    val issues = response.body() ?: emptyList()
+    private fun observeSyncWork() {
 
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Supabase connected! Found ${issues.size} remote issues.",
-                        Toast.LENGTH_LONG
-                    ).show()
+        WorkManager.getInstance(applicationContext)
+            .getWorkInfosForUniqueWorkLiveData("issue_sync_work")
+            .observe(this) { workInfos ->
+
+                if (workInfos.isNullOrEmpty()) {
+
+                    refreshButton.isEnabled = true
+                    refreshButton.text = "↻ Refresh"
+
+                    return@observe
+                }
+
+                val isRunning = workInfos.any {
+                    it.state == WorkInfo.State.RUNNING ||
+                            it.state == WorkInfo.State.ENQUEUED ||
+                            it.state == WorkInfo.State.BLOCKED
+                }
+
+                if (isRunning) {
+
+                    refreshButton.isEnabled = false
+                    refreshButton.text = "Syncing..."
+
+                    syncStatusText.text = "● Syncing"
+                    syncStatusText.setTextColor(
+                        0xFFD29922.toInt()
+                    )
 
                 } else {
 
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Supabase error: HTTP ${response.code()}",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    refreshButton.isEnabled = true
+                    refreshButton.text = "↻ Refresh"
+
+                    val latestWork = workInfos.last()
+
+                    when (latestWork.state) {
+
+                        WorkInfo.State.SUCCEEDED -> {
+
+                            syncStatusText.text = "● Synced"
+                            syncStatusText.setTextColor(
+                                0xFF3FB950.toInt()
+                            )
+                        }
+
+                        WorkInfo.State.FAILED -> {
+
+                            syncStatusText.text = "● Sync failed"
+                            syncStatusText.setTextColor(
+                                0xFFF85149.toInt()
+                            )
+                        }
+
+                        WorkInfo.State.CANCELLED -> {
+
+                            syncStatusText.text = "● Cancelled"
+                            syncStatusText.setTextColor(
+                                0xFF8B949E.toInt()
+                            )
+                        }
+
+                        else -> {
+                            syncStatusText.text = "● Online"
+                            syncStatusText.setTextColor(
+                                0xFF3FB950.toInt()
+                            )
+                        }
+                    }
                 }
-
-            } catch (exception: Exception) {
-
-                Toast.makeText(
-                    this@MainActivity,
-                    "Connection failed: ${exception.message}",
-                    Toast.LENGTH_LONG
-                ).show()
             }
-        }
     }
 
     private fun observeIssues() {

@@ -47,22 +47,22 @@ class IssueSyncWorker(
         try {
 
             if (runAttemptCount > 0) {
+
                 recordEvent(
                     eventType = "SYNC_RETRY",
                     message = "Sync retry attempt $runAttemptCount started."
                 )
+
             } else {
+
                 recordEvent(
                     eventType = "SYNC_STARTED",
                     message = "Synchronisation started."
                 )
             }
 
+            // Phase 1: Upload local changes
             val pendingIssues = issueDao.getPendingIssues()
-
-            if (pendingIssues.isEmpty()) {
-                return Result.success()
-            }
 
             for (issue in pendingIssues) {
 
@@ -70,23 +70,22 @@ class IssueSyncWorker(
 
                 when (issue.syncStatus) {
 
-                    "PENDING_CREATE" -> {
-                        syncNewIssue(issue)
-                    }
+                    "PENDING_CREATE" -> syncNewIssue(issue)
 
-                    "PENDING_UPDATE" -> {
-                        syncUpdatedIssue(issue)
-                    }
+                    "PENDING_UPDATE" -> syncUpdatedIssue(issue)
 
-                    "PENDING_DELETE" -> {
-                        syncDeletedIssue(issue)
-                    }
+                    "PENDING_DELETE" -> syncDeletedIssue(issue)
                 }
             }
 
+            // Phase 2: Download remote changes
+            currentIssue = null
+
+            downloadRemoteIssues()
+
             recordEvent(
                 eventType = "SYNC_COMPLETED",
-                message = "Synchronisation completed. Processed ${pendingIssues.size} issue(s)."
+                message = "Bidirectional synchronisation completed."
             )
 
             return Result.success()
@@ -249,6 +248,114 @@ class IssueSyncWorker(
             eventType = "SYNC_DELETED",
             message = "Issue deleted from Supabase: ${issue.title}",
             issueId = issue.id
+        )
+    }
+
+    private suspend fun downloadRemoteIssues() {
+
+        val response = supabaseApi.getIssues(
+            apiKey = apiKey
+        )
+
+        if (!response.isSuccessful) {
+            throw HttpException(response)
+        }
+
+        val remoteIssues = response.body()
+            ?: throw IOException("Supabase returned an empty response.")
+
+        val remoteIds = remoteIssues.mapNotNull {
+            it.id
+        }.toSet()
+
+        var downloadedCount = 0
+        var updatedCount = 0
+        var deletedCount = 0
+
+        // Insert new remote records or update existing synced records
+        for (remoteIssue in remoteIssues) {
+
+            val remoteId = remoteIssue.id
+                ?: continue
+
+            val localIssue = issueDao.getIssueByRemoteId(remoteId)
+
+            if (localIssue == null) {
+
+                val newLocalIssue = Issue(
+                    title = remoteIssue.title,
+                    description = remoteIssue.description,
+                    priority = remoteIssue.priority,
+                    status = remoteIssue.status,
+                    creationDate = remoteIssue.creationDate,
+                    remoteId = remoteId,
+                    syncStatus = "SYNCED",
+                    isDeleted = false
+                )
+
+                val localId = issueDao.insertIssue(newLocalIssue)
+
+                recordEvent(
+                    eventType = "SYNC_DOWNLOADED",
+                    message = "Issue downloaded from Supabase: ${remoteIssue.title}",
+                    issueId = localId.toInt()
+                )
+
+                downloadedCount++
+
+            } else if (localIssue.syncStatus == "SYNCED") {
+
+                val updatedLocalIssue = localIssue.copy(
+                    title = remoteIssue.title,
+                    description = remoteIssue.description,
+                    priority = remoteIssue.priority,
+                    status = remoteIssue.status,
+                    creationDate = remoteIssue.creationDate,
+                    isDeleted = false
+                )
+
+                if (updatedLocalIssue != localIssue) {
+
+                    issueDao.updateIssue(updatedLocalIssue)
+
+                    recordEvent(
+                        eventType = "SYNC_REMOTE_UPDATED",
+                        message = "Issue updated from Supabase: ${remoteIssue.title}",
+                        issueId = localIssue.id
+                    )
+
+                    updatedCount++
+                }
+            }
+
+            // Pending local changes are deliberately preserved.
+        }
+
+        // Remove local synced records that no longer exist remotely.
+        val syncedLocalIssues = issueDao.getSyncedIssues()
+
+        for (localIssue in syncedLocalIssues) {
+
+            val remoteId = localIssue.remoteId
+                ?: continue
+
+            if (remoteId !in remoteIds) {
+
+                issueDao.deleteIssueByRemoteId(remoteId)
+
+                recordEvent(
+                    eventType = "SYNC_REMOTE_DELETED",
+                    message = "Issue removed because it no longer exists in Supabase: ${localIssue.title}",
+                    issueId = localIssue.id
+                )
+
+                deletedCount++
+            }
+        }
+
+        recordEvent(
+            eventType = "SYNC_DOWNLOAD_COMPLETED",
+            message = "Remote reconciliation completed. Downloaded: $downloadedCount, updated: $updatedCount, removed: $deletedCount."
         )
     }
 }

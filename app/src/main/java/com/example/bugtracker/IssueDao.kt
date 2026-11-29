@@ -35,6 +35,20 @@ interface IssueDao {
     suspend fun getPendingIssues(): List<Issue>
 
     @Query("""
+        SELECT * FROM issues
+        WHERE syncStatus = 'SYNCED'
+        AND isDeleted = 0
+    """)
+    suspend fun getSyncedIssues(): List<Issue>
+
+    @Query("""
+        SELECT * FROM issues
+        WHERE remoteId = :remoteId
+        LIMIT 1
+    """)
+    suspend fun getIssueByRemoteId(remoteId: Long): Issue?
+
+    @Query("""
         UPDATE issues
         SET isDeleted = 1,
             syncStatus = 'PENDING_DELETE'
@@ -47,6 +61,12 @@ interface IssueDao {
         WHERE id = :issueId
     """)
     suspend fun permanentlyDeleteIssue(issueId: Int)
+
+    @Query("""
+        DELETE FROM issues
+        WHERE remoteId = :remoteId
+    """)
+    suspend fun deleteIssueByRemoteId(remoteId: Long)
 
     @Query("""
         UPDATE issues
