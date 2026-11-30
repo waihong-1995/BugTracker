@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import retrofit2.HttpException
 
 class IssueSyncWorker(
@@ -71,17 +72,27 @@ class IssueSyncWorker(
 
             return Result.success()
 
+        } catch (exception: CancellationException) {
+            // Allow WorkManager to handle worker cancellation.
+            throw exception
+
         } catch (exception: IOException) {
             recordFailure(
                 currentIssue,
                 exception.message ?: "Network connection unavailable."
             )
+
             return Result.retry()
 
         } catch (exception: HttpException) {
             val message = "Supabase returned HTTP ${exception.code()}."
 
-            if (exception.code() == 429 || exception.code() >= 500) {
+            val retryable = exception.code() == 408 ||
+                    exception.code() == 425 ||
+                    exception.code() == 429 ||
+                    exception.code() >= 500
+
+            if (retryable) {
                 recordFailure(currentIssue, message)
                 return Result.retry()
             } else {
@@ -90,6 +101,7 @@ class IssueSyncWorker(
                     "$message Check the API key, permissions or request data.",
                     currentIssue?.id
                 )
+
                 return Result.failure()
             }
 
@@ -98,6 +110,7 @@ class IssueSyncWorker(
                 currentIssue,
                 exception.message ?: "Unexpected synchronisation error."
             )
+
             return Result.retry()
         }
     }
