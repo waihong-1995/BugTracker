@@ -28,7 +28,6 @@ class IssueRepository(
     }
 
     suspend fun insertIssue(issue: Issue) {
-
         val newIssue = issue.copy(
             remoteId = null,
             syncStatus = "PENDING_CREATE",
@@ -45,7 +44,6 @@ class IssueRepository(
     }
 
     suspend fun updateIssue(issue: Issue) {
-
         val updatedIssue = issue.copy(
             syncStatus = if (issue.remoteId == null) {
                 "PENDING_CREATE"
@@ -64,9 +62,7 @@ class IssueRepository(
     }
 
     suspend fun deleteIssue(issue: Issue) {
-
         if (issue.remoteId == null) {
-
             issueDao.deleteIssue(issue)
 
             recordEvent(
@@ -74,9 +70,7 @@ class IssueRepository(
                 message = "Issue deleted locally: ${issue.title}",
                 issueId = issue.id
             )
-
         } else {
-
             issueDao.markIssueForDeletion(issue.id)
 
             recordEvent(
@@ -89,16 +83,6 @@ class IssueRepository(
 
     suspend fun getPendingIssues(): List<Issue> {
         return issueDao.getPendingIssues()
-    }
-
-    suspend fun markIssueSynced(
-        localId: Int,
-        remoteId: Long
-    ) {
-        issueDao.markIssueSynced(
-            localId = localId,
-            remoteId = remoteId
-        )
     }
 
     suspend fun permanentlyDeleteIssue(localId: Int) {

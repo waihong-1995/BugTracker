@@ -52,12 +52,6 @@ class IssueViewModel(
         }
     }
 
-    fun markIssueSynced(localId: Int, remoteId: Long) {
-        viewModelScope.launch {
-            repository.markIssueSynced(localId, remoteId)
-        }
-    }
-
     fun permanentlyDeleteIssue(localId: Int) {
         viewModelScope.launch {
             repository.permanentlyDeleteIssue(localId)

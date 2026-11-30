@@ -11,20 +11,11 @@ class IssueSyncWorker(
     workerParams: WorkerParameters
 ) : CoroutineWorker(context, workerParams) {
 
-    private val database =
-        IssueDatabase.getDatabase(context)
-
-    private val issueDao =
-        database.issueDao()
-
-    private val activityLogDao =
-        database.activityLogDao()
-
-    private val supabaseApi =
-        SupabaseClient.api
-
-    private val apiKey =
-        SupabaseConfig.API_KEY
+    private val database = IssueDatabase.getDatabase(context)
+    private val issueDao = database.issueDao()
+    private val activityLogDao = database.activityLogDao()
+    private val supabaseApi = SupabaseClient.api
+    private val apiKey = SupabaseConfig.API_KEY
 
     private suspend fun recordEvent(
         eventType: String,
@@ -41,23 +32,18 @@ class IssueSyncWorker(
     }
 
     override suspend fun doWork(): Result {
-
         var currentIssue: Issue? = null
 
         try {
-
             if (runAttemptCount > 0) {
-
                 recordEvent(
-                    eventType = "SYNC_RETRY",
-                    message = "Sync retry attempt $runAttemptCount started."
+                    "SYNC_RETRY",
+                    "Sync retry attempt $runAttemptCount started."
                 )
-
             } else {
-
                 recordEvent(
-                    eventType = "SYNC_STARTED",
-                    message = "Synchronisation started."
+                    "SYNC_STARTED",
+                    "Synchronisation started."
                 )
             }
 
@@ -65,71 +51,53 @@ class IssueSyncWorker(
             val pendingIssues = issueDao.getPendingIssues()
 
             for (issue in pendingIssues) {
-
                 currentIssue = issue
 
                 when (issue.syncStatus) {
-
                     "PENDING_CREATE" -> syncNewIssue(issue)
-
                     "PENDING_UPDATE" -> syncUpdatedIssue(issue)
-
                     "PENDING_DELETE" -> syncDeletedIssue(issue)
                 }
             }
 
             // Phase 2: Download remote changes
             currentIssue = null
-
             downloadRemoteIssues()
 
             recordEvent(
-                eventType = "SYNC_COMPLETED",
-                message = "Bidirectional synchronisation completed."
+                "SYNC_COMPLETED",
+                "Bidirectional synchronisation completed."
             )
 
             return Result.success()
 
         } catch (exception: IOException) {
-
             recordFailure(
                 currentIssue,
                 exception.message ?: "Network connection unavailable."
             )
-
             return Result.retry()
 
         } catch (exception: HttpException) {
+            val message = "Supabase returned HTTP ${exception.code()}."
 
-            val message =
-                "Supabase returned HTTP ${exception.code()}."
-
-            if (exception.code() == 429 ||
-                exception.code() >= 500
-            ) {
-
+            if (exception.code() == 429 || exception.code() >= 500) {
                 recordFailure(currentIssue, message)
-
                 return Result.retry()
-
             } else {
-
                 recordEvent(
-                    eventType = "SYNC_FAILED",
-                    message = "$message Check the API key, permissions or request data.",
-                    issueId = currentIssue?.id
+                    "SYNC_FAILED",
+                    "$message Check the API key, permissions or request data.",
+                    currentIssue?.id
                 )
-
                 return Result.failure()
             }
 
         } catch (exception: Exception) {
-
             recordFailure(
                 currentIssue,
                 exception.message ?: "Unexpected synchronisation error."
             )
-
             return Result.retry()
         }
     }
@@ -138,22 +106,20 @@ class IssueSyncWorker(
         issue: Issue?,
         reason: String
     ) {
-
         recordEvent(
-            eventType = "SYNC_FAILED",
-            message = "Synchronisation failed: $reason",
-            issueId = issue?.id
+            "SYNC_FAILED",
+            "Synchronisation failed: $reason",
+            issue?.id
         )
 
         recordEvent(
-            eventType = "SYNC_RETRY",
-            message = "Retry attempt ${runAttemptCount + 1} scheduled.",
-            issueId = issue?.id
+            "SYNC_RETRY",
+            "Retry attempt ${runAttemptCount + 1} scheduled.",
+            issue?.id
         )
     }
 
     private suspend fun syncNewIssue(issue: Issue) {
-
         val remoteIssue = SupabaseIssue(
             title = issue.title,
             description = issue.description,
@@ -177,24 +143,26 @@ class IssueSyncWorker(
         val remoteId = createdIssue.id
             ?: throw IOException("Supabase did not return an issue ID.")
 
-        issueDao.markIssueSynced(
+        issueDao.markIssueSyncedIfUnchanged(
             localId = issue.id,
-            remoteId = remoteId
+            remoteId = remoteId,
+            title = issue.title,
+            description = issue.description,
+            priority = issue.priority,
+            status = issue.status,
+            creationDate = issue.creationDate
         )
 
         recordEvent(
-            eventType = "SYNC_CREATED",
-            message = "Issue uploaded to Supabase: ${issue.title}",
-            issueId = issue.id
+            "SYNC_CREATED",
+            "Issue uploaded to Supabase: ${issue.title}",
+            issue.id
         )
     }
 
     private suspend fun syncUpdatedIssue(issue: Issue) {
-
         val remoteId = issue.remoteId
-            ?: throw IOException(
-                "Cannot update an issue without a remote ID."
-            )
+            ?: throw IOException("Cannot update an issue without a remote ID.")
 
         val remoteIssue = SupabaseIssue(
             title = issue.title,
@@ -214,24 +182,27 @@ class IssueSyncWorker(
             throw HttpException(response)
         }
 
-        issueDao.markIssueSynced(
+        issueDao.markIssueSyncedIfUnchanged(
             localId = issue.id,
-            remoteId = remoteId
+            remoteId = remoteId,
+            title = issue.title,
+            description = issue.description,
+            priority = issue.priority,
+            status = issue.status,
+            creationDate = issue.creationDate
         )
 
         recordEvent(
-            eventType = "SYNC_UPDATED",
-            message = "Issue updated in Supabase: ${issue.title}",
-            issueId = issue.id
+            "SYNC_UPDATED",
+            "Issue updated in Supabase: ${issue.title}",
+            issue.id
         )
     }
 
     private suspend fun syncDeletedIssue(issue: Issue) {
-
         val remoteId = issue.remoteId
 
         if (remoteId != null) {
-
             val response = supabaseApi.deleteIssue(
                 apiKey = apiKey,
                 idFilter = "eq.$remoteId"
@@ -245,14 +216,13 @@ class IssueSyncWorker(
         issueDao.permanentlyDeleteIssue(issue.id)
 
         recordEvent(
-            eventType = "SYNC_DELETED",
-            message = "Issue deleted from Supabase: ${issue.title}",
-            issueId = issue.id
+            "SYNC_DELETED",
+            "Issue deleted from Supabase: ${issue.title}",
+            issue.id
         )
     }
 
     private suspend fun downloadRemoteIssues() {
-
         val response = supabaseApi.getIssues(
             apiKey = apiKey
         )
@@ -264,24 +234,15 @@ class IssueSyncWorker(
         val remoteIssues = response.body()
             ?: throw IOException("Supabase returned an empty response.")
 
-        val remoteIds = remoteIssues.mapNotNull {
-            it.id
-        }.toSet()
-
         var downloadedCount = 0
         var updatedCount = 0
-        var deletedCount = 0
 
-        // Insert new remote records or update existing synced records
         for (remoteIssue in remoteIssues) {
-
-            val remoteId = remoteIssue.id
-                ?: continue
+            val remoteId = remoteIssue.id ?: continue
 
             val localIssue = issueDao.getIssueByRemoteId(remoteId)
 
             if (localIssue == null) {
-
                 val newLocalIssue = Issue(
                     title = remoteIssue.title,
                     description = remoteIssue.description,
@@ -296,15 +257,14 @@ class IssueSyncWorker(
                 val localId = issueDao.insertIssue(newLocalIssue)
 
                 recordEvent(
-                    eventType = "SYNC_DOWNLOADED",
-                    message = "Issue downloaded from Supabase: ${remoteIssue.title}",
-                    issueId = localId.toInt()
+                    "SYNC_DOWNLOADED",
+                    "Issue downloaded from Supabase: ${remoteIssue.title}",
+                    localId.toInt()
                 )
 
                 downloadedCount++
 
             } else if (localIssue.syncStatus == "SYNCED") {
-
                 val updatedLocalIssue = localIssue.copy(
                     title = remoteIssue.title,
                     description = remoteIssue.description,
@@ -315,13 +275,12 @@ class IssueSyncWorker(
                 )
 
                 if (updatedLocalIssue != localIssue) {
-
                     issueDao.updateIssue(updatedLocalIssue)
 
                     recordEvent(
-                        eventType = "SYNC_REMOTE_UPDATED",
-                        message = "Issue updated from Supabase: ${remoteIssue.title}",
-                        issueId = localIssue.id
+                        "SYNC_REMOTE_UPDATED",
+                        "Issue updated from Supabase: ${remoteIssue.title}",
+                        localIssue.id
                     )
 
                     updatedCount++
@@ -331,31 +290,10 @@ class IssueSyncWorker(
             // Pending local changes are deliberately preserved.
         }
 
-        // Remove local synced records that no longer exist remotely.
-        val syncedLocalIssues = issueDao.getSyncedIssues()
-
-        for (localIssue in syncedLocalIssues) {
-
-            val remoteId = localIssue.remoteId
-                ?: continue
-
-            if (remoteId !in remoteIds) {
-
-                issueDao.deleteIssueByRemoteId(remoteId)
-
-                recordEvent(
-                    eventType = "SYNC_REMOTE_DELETED",
-                    message = "Issue removed because it no longer exists in Supabase: ${localIssue.title}",
-                    issueId = localIssue.id
-                )
-
-                deletedCount++
-            }
-        }
-
         recordEvent(
-            eventType = "SYNC_DOWNLOAD_COMPLETED",
-            message = "Remote reconciliation completed. Downloaded: $downloadedCount, updated: $updatedCount, removed: $deletedCount."
+            "SYNC_DOWNLOAD_COMPLETED",
+            "Remote reconciliation completed. " +
+                    "Downloaded: $downloadedCount, updated: $updatedCount."
         )
     }
 }
