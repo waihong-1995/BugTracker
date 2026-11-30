@@ -71,12 +71,27 @@ interface IssueDao {
     @Query("""
         UPDATE issues
         SET remoteId = :remoteId,
-            syncStatus = 'SYNCED'
+            syncStatus = CASE
+                WHEN isDeleted = 1 OR syncStatus = 'PENDING_DELETE'
+                    THEN 'PENDING_DELETE'
+                WHEN title = :title
+                    AND description = :description
+                    AND priority = :priority
+                    AND status = :status
+                    AND creationDate = :creationDate
+                    THEN 'SYNCED'
+                ELSE 'PENDING_UPDATE'
+            END
         WHERE id = :localId
     """)
-    suspend fun markIssueSynced(
+    suspend fun markIssueSyncedIfUnchanged(
         localId: Int,
-        remoteId: Long
+        remoteId: Long,
+        title: String,
+        description: String,
+        priority: String,
+        status: String,
+        creationDate: Long
     )
 
     @Query("""
